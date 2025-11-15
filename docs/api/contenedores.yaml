@@ -1,0 +1,739 @@
+openapi: 3.1.0
+info:
+  title: API de Gestión de Contenedores - Módulo Contenedores
+  version: 1.0.0
+  description: |
+    API para la gestión completa de contenedores roll-off y carretas.
+
+    Este módulo maneja:
+    - CRUD de contenedores
+    - Gestión de estados
+    - Historial de cambios
+    - Galería de fotos
+
+  contact:
+    name: Equipo de Desarrollo
+    email: dev@empresa.com
+
+servers:
+  - url: http://localhost:8000
+    description: Desarrollo local
+  - url: https://api-dev.empresa.com
+    description: Desarrollo
+  - url: https://api.empresa.com
+    description: Producción
+
+tags:
+  - name: contenedores
+    description: Operaciones de contenedores
+  - name: estados
+    description: Gestión de estados de contenedores
+
+paths:
+  /api/v1/contenedores:
+    get:
+      tags:
+        - contenedores
+      summary: Listar contenedores
+      description: Obtiene una lista paginada de contenedores con filtros opcionales
+      operationId: listContenedores
+      parameters:
+        - name: page
+          in: query
+          description: Número de página (comienza en 1)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Cantidad de items por página
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: tipo
+          in: query
+          description: Filtrar por tipo de contenedor
+          required: false
+          schema:
+            $ref: '#/components/schemas/TipoContenedor'
+        - name: estado
+          in: query
+          description: Filtrar por estado
+          required: false
+          schema:
+            $ref: '#/components/schemas/EstadoContenedor'
+        - name: search
+          in: query
+          description: Buscar por código o descripción
+          required: false
+          schema:
+            type: string
+            minLength: 2
+        - name: sort_by
+          in: query
+          description: Campo para ordenar
+          required: false
+          schema:
+            type: string
+            enum: [codigo, created_at, capacidad_yardas, updated_at]
+            default: created_at
+        - name: sort_order
+          in: query
+          description: Orden ascendente o descendente
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Lista de contenedores obtenida exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenedorListResponse'
+              example:
+                items:
+                  - id: "550e8400-e29b-41d4-a716-446655440000"
+                    codigo: "CONT-001"
+                    tipo: "roll_off"
+                    capacidad_yardas: 20.0
+                    estado: "disponible"
+                    origen: "comprado"
+                    proveedor: "Fabricantes Unidos S.A."
+                    costo_adquisicion: 15000.00
+                    fecha_adquisicion: "2023-01-15"
+                    fecha_puesta_operacion: "2023-01-20"
+                    created_at: "2023-01-15T10:30:00Z"
+                    updated_at: "2023-01-20T14:00:00Z"
+                total: 156
+                page: 1
+                limit: 20
+                pages: 8
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags:
+        - contenedores
+      summary: Crear contenedor
+      description: Crea un nuevo contenedor en el sistema
+      operationId: createContenedor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContenedorCreate'
+            example:
+              codigo: "CONT-002"
+              tipo: "roll_off"
+              capacidad_yardas: 20.0
+              origen: "fabricado"
+              notas: "Fabricado en taller con material reciclado"
+      responses:
+        '201':
+          description: Contenedor creado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenedorResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Conflicto - El código ya existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                detail: "Ya existe un contenedor con el código CONT-002"
+
+  /api/v1/contenedores/{contenedor_id}:
+    get:
+      tags:
+        - contenedores
+      summary: Obtener contenedor por ID
+      description: Obtiene los detalles completos de un contenedor específico
+      operationId: getContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          description: ID UUID del contenedor
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Contenedor encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenedorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags:
+        - contenedores
+      summary: Actualizar contenedor
+      description: Actualiza todos los campos de un contenedor
+      operationId: updateContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContenedorUpdate'
+      responses:
+        '200':
+          description: Contenedor actualizado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenedorResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags:
+        - contenedores
+      summary: Eliminar contenedor (soft delete)
+      description: Marca el contenedor como eliminado sin borrarlo físicamente
+      operationId: deleteContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Contenedor eliminado exitosamente
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: No se puede eliminar - Contenedor en uso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/contenedores/{contenedor_id}/estado:
+    patch:
+      tags:
+        - estados
+      summary: Cambiar estado del contenedor
+      description: Cambia el estado operativo del contenedor
+      operationId: cambiarEstadoContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstadoRequest'
+      responses:
+        '200':
+          description: Estado cambiado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContenedorResponse'
+        '400':
+          description: Transición de estado no válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                detail: "No se puede cambiar de 'en_uso' a 'dado_de_baja' directamente"
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/contenedores/{contenedor_id}/historial:
+    get:
+      tags:
+        - contenedores
+      summary: Obtener historial del contenedor
+      description: Obtiene el historial completo de cambios del contenedor
+      operationId: getHistorialContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tipo_evento
+          in: query
+          description: Filtrar por tipo de evento
+          required: false
+          schema:
+            type: string
+            enum: [cambio_estado, actualizacion, mantenimiento, ubicacion]
+      responses:
+        '200':
+          description: Historial obtenido exitosamente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistorialEvento'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/contenedores/{contenedor_id}/fotos:
+    get:
+      tags:
+        - contenedores
+      summary: Obtener fotos del contenedor
+      operationId: getFotosContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Lista de fotos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Foto'
+
+    post:
+      tags:
+        - contenedores
+      summary: Subir foto del contenedor
+      operationId: uploadFotoContenedor
+      parameters:
+        - name: contenedor_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                descripcion:
+                  type: string
+                tipo_foto:
+                  type: string
+                  enum: [estado_inicial, post_reparacion, dano, inspeccion]
+      responses:
+        '201':
+          description: Foto subida exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Foto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+components:
+  schemas:
+    TipoContenedor:
+      type: string
+      enum:
+        - roll_off
+        - carreta
+        - compactador
+      description: |
+        Tipo de contenedor:
+        - roll_off: Contenedor roll-off estándar
+        - carreta: Carreta de transporte
+        - compactador: Contenedor con compactador
+
+    OrigenContenedor:
+      type: string
+      enum:
+        - comprado
+        - fabricado
+      description: |
+        Origen del contenedor:
+        - comprado: Adquirido de proveedor externo
+        - fabricado: Fabricado en taller propio
+
+    EstadoContenedor:
+      type: string
+      enum:
+        - disponible
+        - en_uso
+        - en_transito
+        - en_mantenimiento
+        - fuera_de_servicio
+        - dado_de_baja
+      description: |
+        Estado operativo del contenedor:
+        - disponible: Listo para ser asignado
+        - en_uso: Actualmente alquilado o en servicio
+        - en_transito: En camino a/desde ubicación
+        - en_mantenimiento: En taller para reparación
+        - fuera_de_servicio: No operativo temporalmente
+        - dado_de_baja: Eliminado del inventario activo
+
+    ContenedorCreate:
+      type: object
+      required:
+        - codigo
+        - tipo
+        - capacidad_yardas
+        - origen
+      properties:
+        codigo:
+          type: string
+          minLength: 2
+          maxLength: 20
+          pattern: '^[A-Z0-9-]+$'
+          description: Código único del contenedor (solo mayúsculas, números y guiones)
+          example: "CONT-001"
+        tipo:
+          $ref: '#/components/schemas/TipoContenedor'
+        capacidad_yardas:
+          type: number
+          format: float
+          minimum: 1
+          maximum: 40
+          description: Capacidad en yardas cúbicas
+          example: 20.0
+        origen:
+          $ref: '#/components/schemas/OrigenContenedor'
+        proveedor:
+          type: string
+          maxLength: 200
+          description: Nombre del proveedor (requerido si origen es 'comprado')
+          example: "Fabricantes Unidos S.A."
+        costo_adquisicion:
+          type: number
+          format: float
+          minimum: 0
+          description: Costo de adquisición o fabricación en USD
+          example: 15000.00
+        fecha_adquisicion:
+          type: string
+          format: date
+          description: Fecha de compra o fabricación
+          example: "2023-01-15"
+        fecha_puesta_operacion:
+          type: string
+          format: date
+          description: Fecha en que se puso en operación
+          example: "2023-01-20"
+        dimensiones:
+          $ref: '#/components/schemas/Dimensiones'
+        peso_tara_kg:
+          type: number
+          format: float
+          minimum: 0
+          description: Peso vacío del contenedor en kilogramos
+          example: 2500.0
+        notas:
+          type: string
+          maxLength: 1000
+          description: Notas adicionales
+          example: "Fabricado con material reciclado"
+
+    ContenedorUpdate:
+      type: object
+      properties:
+        codigo:
+          type: string
+          minLength: 2
+          maxLength: 20
+          pattern: '^[A-Z0-9-]+$'
+        tipo:
+          $ref: '#/components/schemas/TipoContenedor'
+        capacidad_yardas:
+          type: number
+          format: float
+          minimum: 1
+          maximum: 40
+        proveedor:
+          type: string
+          maxLength: 200
+        costo_adquisicion:
+          type: number
+          format: float
+          minimum: 0
+        fecha_adquisicion:
+          type: string
+          format: date
+        fecha_puesta_operacion:
+          type: string
+          format: date
+        dimensiones:
+          $ref: '#/components/schemas/Dimensiones'
+        peso_tara_kg:
+          type: number
+          format: float
+          minimum: 0
+        notas:
+          type: string
+          maxLength: 1000
+
+    ContenedorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ContenedorCreate'
+        - type: object
+          required:
+            - id
+            - estado
+            - created_at
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: Identificador único del contenedor
+              example: "550e8400-e29b-41d4-a716-446655440000"
+            estado:
+              $ref: '#/components/schemas/EstadoContenedor'
+            valor_actual_estimado:
+              type: number
+              format: float
+              description: Valor actual estimado considerando depreciación
+              example: 12000.00
+            depreciacion_acumulada:
+              type: number
+              format: float
+              description: Depreciación acumulada en USD
+              example: 3000.00
+            created_at:
+              type: string
+              format: date-time
+              description: Fecha de creación del registro
+              example: "2023-01-15T10:30:00Z"
+            updated_at:
+              type: string
+              format: date-time
+              description: Fecha de última actualización
+              example: "2023-06-20T14:15:00Z"
+            deleted_at:
+              type: string
+              format: date-time
+              nullable: true
+              description: Fecha de eliminación (soft delete)
+
+    ContenedorListResponse:
+      type: object
+      required:
+        - items
+        - total
+        - page
+        - limit
+        - pages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContenedorResponse'
+        total:
+          type: integer
+          description: Total de items que cumplen el filtro
+          example: 156
+        page:
+          type: integer
+          description: Página actual
+          example: 1
+        limit:
+          type: integer
+          description: Items por página
+          example: 20
+        pages:
+          type: integer
+          description: Total de páginas
+          example: 8
+
+    Dimensiones:
+      type: object
+      properties:
+        largo_m:
+          type: number
+          format: float
+          minimum: 0
+          description: Largo en metros
+          example: 6.0
+        ancho_m:
+          type: number
+          format: float
+          minimum: 0
+          description: Ancho en metros
+          example: 2.5
+        alto_m:
+          type: number
+          format: float
+          minimum: 0
+          description: Alto en metros
+          example: 2.0
+
+    CambioEstadoRequest:
+      type: object
+      required:
+        - nuevo_estado
+      properties:
+        nuevo_estado:
+          $ref: '#/components/schemas/EstadoContenedor'
+        motivo:
+          type: string
+          maxLength: 500
+          description: Razón del cambio de estado
+          example: "Enviado a mantenimiento por daño en compuerta"
+
+    HistorialEvento:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo_evento:
+          type: string
+          enum: [cambio_estado, actualizacion, mantenimiento, ubicacion]
+        descripcion:
+          type: string
+        estado_anterior:
+          type: string
+          nullable: true
+        estado_nuevo:
+          type: string
+          nullable: true
+        usuario:
+          type: string
+          description: Usuario que realizó el cambio
+        timestamp:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+          description: Datos adicionales del evento
+
+    Foto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+          description: URL de la foto
+        thumbnail_url:
+          type: string
+          format: uri
+          description: URL de miniatura
+        descripcion:
+          type: string
+        tipo_foto:
+          type: string
+          enum: [estado_inicial, post_reparacion, dano, inspeccion]
+        uploaded_at:
+          type: string
+          format: date-time
+        uploaded_by:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          description: Mensaje de error
+          example: "Contenedor no encontrado"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+          description: Errores de validación específicos por campo
+
+  responses:
+    BadRequest:
+      description: Solicitud inválida - Error de validación
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            detail: "Error de validación"
+            errors:
+              - field: "capacidad_yardas"
+                message: "Debe ser mayor a 0"
+
+    Unauthorized:
+      description: No autenticado - Token inválido o expirado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            detail: "No autenticado. Token inválido o expirado."
+
+    NotFound:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            detail: "Contenedor no encontrado"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtenido del endpoint /auth/login
+
+security:
+  - BearerAuth: []
